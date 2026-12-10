@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.cache/
+report.txt
+.env
+.env.*
+!.env.example
+.DS_Store
