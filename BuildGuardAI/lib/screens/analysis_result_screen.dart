@@ -1,8 +1,8 @@
-import 'dart:typed_data';
-import 'package:image_picker/image_picker.dart';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../models/project.dart';
+import '../models/violation.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/risk_badge.dart';
@@ -27,11 +27,6 @@ class AnalysisResultScreen extends StatelessWidget {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
           children: [
-            const Padding(
-                padding: EdgeInsets.only(bottom: 16),
-                child: Text(
-                    'PROTOTYPE · Sample findings only. No AI model or regulatory validation has been performed.',
-                    style: TextStyle(fontSize: 12, color: AppColors.amber))),
             Row(
               children: [
                 Expanded(
@@ -82,26 +77,20 @@ class AnalysisResultScreen extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: _miniStat(
-                      'Workers', project.numberOfWorkers?.toString() ?? '—'),
+                  child: _miniStat('Passed', '${project.rulesPassed ?? '—'}'),
                 ),
                 Expanded(
-                  child: _miniStat(
-                    'Progress',
-                    project.percentComplete != null
-                        ? '${project.percentComplete!.round()}%'
-                        : '—',
-                  ),
+                  child: _miniStat('Failed', '${project.rulesFailed ?? '—'}'),
                 ),
                 Expanded(
-                  child: _miniStat(
-                      'Violations', project.violations.length.toString()),
+                  child:
+                      _miniStat('Unverified', '${project.rulesUnknown ?? '—'}'),
                 ),
               ],
             ),
             const SizedBox(height: 22),
             const Text(
-              'Violation Report',
+              'LDA Compliance Findings',
               style: TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
@@ -116,21 +105,6 @@ class AnalysisResultScreen extends StatelessWidget {
               )
             else
               ...project.violations.map((v) => ViolationTile(violation: v)),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text(
-                            'Report generated and saved to project history.')),
-                  );
-                },
-                icon: const Icon(Icons.description_outlined, size: 18),
-                label: const Text('Generate Report'),
-              ),
-            ),
           ],
         ),
       ),
@@ -175,26 +149,18 @@ class _FloorPlanPreview extends StatelessWidget {
         fit: StackFit.expand,
         children: [
           if (path != null)
-            FutureBuilder<Uint8List>(
-                future: XFile(path).readAsBytes(),
-                builder: (context, snapshot) => snapshot.hasData
-                    ? Image.memory(snapshot.data!,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const Center(
-                            child: Text('Image preview unavailable')))
-                    : const Center(
-                        child: Icon(Icons.architecture_rounded,
-                            color: AppColors.textMuted)))
+            Image.file(File(path), fit: BoxFit.contain)
           else
             const Center(
               child: Icon(Icons.architecture_rounded,
                   size: 48, color: AppColors.textMuted),
             ),
-          if (project.violations.isNotEmpty)
+          if (project.violations.any((v) => v.severity != Severity.low))
             Positioned(
               left: 10,
               top: 10,
-              child: _tag('${project.violations.length} issues flagged',
+              child: _tag(
+                  '${project.violations.where((v) => v.severity != Severity.low).length} issues flagged',
                   AppColors.danger),
             ),
         ],

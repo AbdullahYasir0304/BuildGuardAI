@@ -9,35 +9,15 @@ import 'package:buildguard_ai/services/report_codec.dart';
 import 'package:buildguard_ai/state/app_state.dart';
 
 RiskAssessment fixture() => RiskAssessment(
-        name: 'Private house',
-        type: 'Residential',
-        location: 'Lahore',
-        size: '10',
-        unit: 'Marla',
-        stage: 'Foundation',
-        remaining: 'Roof',
-        start: DateTime(2026, 1),
-        completion: DateTime(2026, 12),
-        assessedAt: DateTime(2026, 6),
-        budget: 100,
-        expenses: 90,
-        progress: 10,
-        workers: 4,
-        skilled: 1,
-        floors: 2,
-        rooms: 12,
-        unskilled: 3,
-        labourCost: 20,
-        materialCost: 60,
-        otherExpenses: 10,
-        materials: [
-          const SiteMaterial(
-              name: 'Cement',
-              stock: 0,
-              unit: 'Bags',
-              condition: 'Damp',
-              notes: 'Inspect')
-        ]);
+    name: 'Private house',
+    city: 'Lahore',
+    stage: 'Grey Structure',
+    start: DateTime(2026, 1),
+    completion: DateTime(2026, 12),
+    assessedAt: DateTime(2026, 6),
+    progress: 10,
+    budget: 100,
+    spent: 90);
 
 class FakeBackend implements AppBackend {
   final auth = StreamController<AuthSession?>.broadcast();
@@ -112,18 +92,22 @@ void main() {
     final app = AppState(backend: backend);
     backend.auth.add(const AuthSession('alice', 'a@example.com', 'Alice'));
     await flush();
-    final draft = app.createProject('Floor plan');
+    final draft = Project(
+        id: 'd1',
+        name: 'Floor plan',
+        createdAt: DateTime(2026),
+        rulesFailed: 2,
+        riskLevel: RiskLevel.high);
     backend.failSave = true;
-    await expectLater(
-        app.completeAnalysis(draft.id), throwsA(isA<AppFailure>()));
+    await expectLater(app.addProject(draft), throwsA(isA<AppFailure>()));
     backend.floor['alice']!.add([]);
     await flush();
     expect(app.projects.single.id, draft.id);
     backend.failSave = false;
-    await app.completeAnalysis(draft.id);
+    await app.addProject(draft);
     await flush();
     expect(backend.savedUid, 'alice');
-    expect(app.projects.single.violations, isNotEmpty);
+    expect(app.projects.single.rulesFailed, 2);
     app.dispose();
     await backend.close();
   });
@@ -139,12 +123,14 @@ void main() {
         name: 'Plan',
         createdAt: DateTime(2026),
         floorPlanPath: 'blob:temporary',
+        rulesFailed: 3,
         riskLevel: RiskLevel.low);
     final restored =
         ReportCodec.projectFromMap(p.id, ReportCodec.projectToMap(p));
     expect(restored.id, 'p1');
     expect(restored.riskLevel, RiskLevel.low);
     expect(restored.floorPlanPath, isNull);
+    expect(restored.rulesFailed, p.rulesFailed);
   });
   test('Restored auth scopes reports and switching accounts clears cached data',
       () async {

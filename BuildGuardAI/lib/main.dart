@@ -5,7 +5,6 @@ import 'screens/analyzing_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/landing_screen.dart';
 import 'screens/login_screen.dart';
-import 'screens/project_data_screen.dart';
 import 'screens/signup_screen.dart';
 import 'screens/upload_floor_plan_screen.dart';
 import 'screens/profile_tab.dart';
@@ -14,7 +13,6 @@ import 'theme/app_theme.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'firebase_configuration.dart';
 import 'services/firebase_backend.dart';
-import 'screens/firebase_setup_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -22,11 +20,10 @@ Future<void> main() async {
     await Firebase.initializeApp(
         options: FirebaseConfiguration.currentPlatform);
     runApp(BuildGuardApp(state: AppState(backend: FirebaseBackend())));
-  } catch (_) {
-    runApp(MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        home: const FirebaseSetupScreen()));
+  } catch (e) {
+    // No Firebase config (see FIREBASE_SETUP.md): run with in-memory login and reports.
+    debugPrint('Firebase unavailable, running in local mode: $e');
+    runApp(const BuildGuardApp());
   }
 }
 
@@ -111,16 +108,12 @@ class _BuildGuardAppState extends State<BuildGuardApp> {
               return MaterialPageRoute(
                   builder: (_) =>
                       const _SignedIn(child: UploadFloorPlanScreen()));
-            case '/project-data':
-              final id = settings.arguments as String;
-              return MaterialPageRoute(
-                  builder: (_) =>
-                      _SignedIn(child: ProjectDataScreen(projectId: id)));
             case '/analyzing':
-              final id = settings.arguments as String;
+              final (name, path) = settings.arguments as (String, String);
               return MaterialPageRoute(
-                  builder: (_) =>
-                      _SignedIn(child: AnalyzingScreen(projectId: id)));
+                  builder: (_) => _SignedIn(
+                      child:
+                          AnalyzingScreen(projectName: name, imagePath: path)));
             case '/result':
               final id = settings.arguments as String;
               return MaterialPageRoute(

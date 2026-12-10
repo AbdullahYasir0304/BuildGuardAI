@@ -20,7 +20,12 @@ class ViolationTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.warning_rounded, color: color, size: 20),
+          Icon(
+              violation.severity == Severity.low
+                  ? Icons.check_circle_rounded
+                  : Icons.warning_rounded,
+              color: color,
+              size: 20),
           const SizedBox(width: 10),
           Expanded(
             child: Column(

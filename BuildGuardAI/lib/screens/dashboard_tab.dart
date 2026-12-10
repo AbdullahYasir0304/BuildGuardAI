@@ -102,7 +102,8 @@ class DashboardTab extends StatelessWidget {
                     title: Text(report.name,
                         style: const TextStyle(
                             fontSize: 13, fontWeight: FontWeight.w700)),
-                    subtitle: Text('${report.level} risk · Prototype report',
+                    subtitle: Text(
+                        '${report.level} risk · ${report.isAi ? 'AI report' : 'Basic check'}',
                         style: const TextStyle(fontSize: 11)),
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => Navigator.push(

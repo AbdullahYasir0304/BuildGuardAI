@@ -8,8 +8,7 @@ import 'package:buildguard_ai/theme/app_theme.dart';
 import 'package:provider/provider.dart';
 
 void main() {
-  testWidgets(
-      'Project inputs and inventory generate a saved, expandable report',
+  testWidgets('Risk form falls back to a saved basic report without the server',
       (tester) async {
     tester.view.physicalSize = const Size(430, 900);
     tester.view.devicePixelRatio = 1;
@@ -34,18 +33,9 @@ void main() {
 
     for (final item in {
       'Project Name': 'Test House',
-      'Location': 'Lahore',
-      'Number of Floors': '2',
-      'Number of Rooms': '12',
-      'Project Size': '10',
-      'Estimated Budget (PKR)': '8500000',
-      'Labour Cost So Far (PKR)': '1700000',
-      'Material Cost So Far (PKR)': '3800000',
-      'Other Expenses So Far (PKR)': '600000',
-      'Total Workers': '12',
-      'Skilled Workers': '4',
-      'Unskilled Workers': '8',
-      'Remaining Work': 'Roof and finishing'
+      'City': 'Lahore',
+      'Budget (PKR)': '8500000',
+      'Spent So Far (PKR)': '6100000',
     }.entries) {
       await fill(item.key, item.value);
     }
@@ -66,27 +56,27 @@ void main() {
 
     await date('Start Date', '06/01/2026');
     await date('Expected Completion', '02/28/2027');
-    await tester.ensureVisible(find.text('Next'));
+    expect(find.textContaining('By today you should be about'), findsOneWidget);
+    await tester.ensureVisible(find.text('Check Risks'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Next'));
+    // Tests block real HTTP, so the backend call fails and the local check is used.
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Check Risks'));
+      for (var i = 0;
+          i < 50 && find.byType(RiskReportView).evaluate().isEmpty;
+          i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pump();
+      }
+    });
     await tester.pumpAndSettle();
-    expect(find.text('STEP 2 OF 2'), findsOneWidget);
-    await tester.tap(find.text('Add Material'));
-    await tester.pumpAndSettle();
-    await fill('Material Name', 'Cement');
-    await fill('Current Stock', '0');
-    await tester.tap(find.text('Save Material'));
-    await tester.pumpAndSettle();
-    expect(find.text('Cement'), findsOneWidget);
-    await tester.ensureVisible(find.text('Generate Risk Report'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Generate Risk Report'));
-    await tester.pumpAndSettle();
-    expect(find.text('Construction Risk Assessment'), findsOneWidget);
+    expect(find.byType(RiskReportView), findsOneWidget);
+    expect(find.textContaining('Basic check'), findsOneWidget);
+    expect(find.text('Retry AI report'), findsOneWidget);
     expect(state.riskReports.single.name, 'Test House');
-    expect(state.riskReports.single.materials.single.name, 'Cement');
-    expect(
-        state.riskReports.single.categoryLevel('Material Shortages'), 'High');
+    expect(state.riskReports.single.isAi, isFalse);
+    expect(state.riskReports.single.risks.map((r) => r.category),
+        ['Schedule', 'Budget', 'Weather']);
     await tester.scrollUntilVisible(find.text('Download Report as PDF'), 400,
         scrollable: find
             .descendant(
@@ -122,16 +112,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open Risk Management'));
     await tester.pumpAndSettle();
-    expect(find.text('Basic Project Details'), findsOneWidget);
+    expect(find.text('Risk Check'), findsOneWidget);
     await tester.enterText(find.byType(TextFormField).first, 'My house');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Next'));
+    await tester.scrollUntilVisible(find.text('Check Risks'), 300,
+        scrollable: find
+            .descendant(
+                of: find.byType(RiskManagementTab),
+                matching: find.byType(Scrollable))
+            .first);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Next'));
+    await tester.tap(find.text('Check Risks'));
     await tester.pumpAndSettle();
     expect(find.text('Required'), findsWidgets);
-    expect(find.text('Material Inventory'), findsNothing);
+    expect(find.byType(RiskReportView), findsNothing);
     await tester.tap(find.text('Home').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Risk').last);
@@ -153,7 +148,7 @@ void main() {
         child: MaterialApp(
             theme: AppTheme.light,
             home: const Scaffold(body: RiskManagementTab()))));
-    expect(find.text('STEP 1 OF 2'), findsOneWidget);
+    expect(find.text('Risk Check'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

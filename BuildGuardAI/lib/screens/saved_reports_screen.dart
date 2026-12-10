@@ -22,7 +22,8 @@ class SavedReportsScreen extends StatelessWidget {
           for (final report in state.riskReports)
             ListTile(
                 title: Text(report.name),
-                subtitle: Text('${report.level} risk'),
+                subtitle: Text(
+                    '${report.level} risk · ${report.isAi ? 'AI report' : 'Basic check'}'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(
                     context,

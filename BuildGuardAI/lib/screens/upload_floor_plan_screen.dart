@@ -1,9 +1,9 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:provider/provider.dart';
-import '../state/app_state.dart';
+import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_text_field.dart';
 import '../widgets/module_ui.dart';
 
 class UploadFloorPlanScreen extends StatefulWidget {
@@ -17,21 +17,29 @@ class _UploadFloorPlanScreenState extends State<UploadFloorPlanScreen> {
   XFile? _file;
   Uint8List? _bytes;
   bool _picking = false;
+  final _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
   Future<void> pick(ImageSource source) async {
     setState(() => _picking = true);
     try {
       final file = await ImagePicker()
-          .pickImage(source: source, maxWidth: 2000, imageQuality: 90);
+          .pickImage(source: source, maxWidth: 3000, imageQuality: 90);
       if (file == null) return;
       final bytes = await file.readAsBytes();
       if (!mounted) return;
-      if (bytes.length > 10 * 1024 * 1024) {
+      if (bytes.length > maxImageBytes) {
         message('Please select an image smaller than 10MB.');
         return;
       }
-      final name = file.name.toLowerCase();
-      if (!['.png', '.jpg', '.jpeg'].any(name.endsWith)) {
-        message('Please select a PNG, JPG or JPEG image.');
+      if (!supportedImageTypes
+          .containsKey(file.name.split('.').last.toLowerCase())) {
+        message('Please select a PNG, JPG or WebP image.');
         return;
       }
       setState(() {
@@ -55,9 +63,9 @@ class _UploadFloorPlanScreenState extends State<UploadFloorPlanScreen> {
       message('Please choose a floor plan image first.');
       return;
     }
-    final project = context.read<AppState>().createProject(_file!.name);
-    project.floorPlanPath = _file!.path;
-    Navigator.pushNamed(context, '/analyzing', arguments: project.id);
+    final name = _name.text.trim();
+    Navigator.pushNamed(context, '/analyzing',
+        arguments: (name.isEmpty ? _file!.name : name, _file!.path));
   }
 
   @override
@@ -86,6 +94,11 @@ class _UploadFloorPlanScreenState extends State<UploadFloorPlanScreen> {
             style: TextStyle(
                 fontSize: 12, color: AppColors.textSecondary, height: 1.6)),
         const SizedBox(height: 18),
+        AppTextField(
+            label: 'Project Name (optional)',
+            hint: 'e.g. New Office Building',
+            icon: Icons.business_outlined,
+            controller: _name),
         Semantics(
             button: true,
             label: 'Choose floor plan image',
@@ -135,24 +148,17 @@ class _UploadFloorPlanScreenState extends State<UploadFloorPlanScreen> {
                 icon: const Icon(Icons.camera_alt_outlined, size: 18),
                 label: const Text('Take a Photo'))),
         const Center(
-            child: Text('Supported formats: PNG, JPG or JPEG · Max 10MB',
+            child: Text('Supported formats: PNG, JPG or WebP · Max 10MB',
                 style: TextStyle(fontSize: 10, color: AppColors.textMuted))),
         const SizedBox(height: 18),
-        ModuleButton(_picking ? 'Opening image source…' : 'Upload Floor Plan',
+        ModuleButton(_picking ? 'Opening image source…' : 'Analyze Floor Plan',
             onPressed: _picking ? null : analyze, icon: Icons.upload_outlined),
       ]),
       const ModulePanel(children: [
         Text(
             'BuildGuard AI detects potential violations for review purposes only. Results do not constitute official legal approval or regulatory clearance.',
             style: TextStyle(
-                fontSize: 11, color: AppColors.textSecondary, height: 1.7)),
-        SizedBox(height: 8),
-        Text(
-            'Prototype: analysis currently uses sample results, not an AI model.',
-            style: TextStyle(
-                fontSize: 11,
-                color: AppColors.amber,
-                fontWeight: FontWeight.w600))
+                fontSize: 11, color: AppColors.textSecondary, height: 1.7))
       ]),
     ]));
     return widget.embedded

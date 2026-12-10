@@ -1,26 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../state/app_state.dart';
+import '../models/project.dart';
+import '../services/api_service.dart';
 import '../services/firebase_backend.dart';
+import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/primary_button.dart';
 
 class AnalyzingScreen extends StatefulWidget {
-  final String projectId;
-  const AnalyzingScreen({super.key, required this.projectId});
+  final String projectName;
+  final String imagePath;
+  const AnalyzingScreen(
+      {super.key, required this.projectName, required this.imagePath});
 
   @override
   State<AnalyzingScreen> createState() => _AnalyzingScreenState();
 }
 
 class _AnalyzingScreenState extends State<AnalyzingScreen> {
-  final _steps = const [
-    'Preprocessing floor plan image…',
-    'Detecting walls, doors & columns…',
-    'Comparing against building codes…',
-    'Predicting construction risk…',
-  ];
-  int _step = 0;
   String? _error;
+  Project? _project; // kept so Retry after a failed save skips re-analysis
 
   @override
   void initState() {
@@ -29,64 +28,64 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
   }
 
   Future<void> _run() async {
-    for (var i = 0; i < _steps.length; i++) {
-      await Future.delayed(const Duration(milliseconds: 750));
-      if (!mounted) return;
-      setState(() => _step = i);
-    }
-    await Future.delayed(const Duration(milliseconds: 500));
-    if (!mounted) return;
+    setState(() => _error = null);
     try {
-      await context.read<AppState>().completeAnalysis(widget.projectId);
+      final project = _project ??= Project.fromAnalysis(
+        name: widget.projectName,
+        floorPlanPath: widget.imagePath,
+        json: await analyzeFloorPlan(widget.imagePath),
+      );
       if (!mounted) return;
-      Navigator.pushReplacementNamed(context, '/result',
-          arguments: widget.projectId);
-    } catch (error) {
-      if (mounted) setState(() => _error = friendlyError(error));
+      final state = context.read<AppState>();
+      try {
+        await state.addProject(project);
+      } catch (e) {
+        debugPrint('Firebase save failed: $e'); // log only, keep local draft
+        if (!state.projects.any((p) => p.id == project.id)) rethrow;
+      }
+      if (!mounted) return;
+      Navigator.pushReplacementNamed(context, '/result', arguments: project.id);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final failed = _error != null;
     return Scaffold(
       backgroundColor: Colors.white,
+      appBar: AppBar(leading: const BackButton()),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 32),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              if (_error != null) ...[
-                Text(_error!, textAlign: TextAlign.center),
-                TextButton(
-                    onPressed: () {
-                      setState(() => _error = null);
-                      _run();
-                    },
-                    child: const Text('Retry saving report')),
-                TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Back')),
-              ],
               Container(
                 width: 96,
                 height: 96,
-                decoration: const BoxDecoration(
-                  color: AppColors.primarySoft,
+                decoration: BoxDecoration(
+                  color: failed
+                      ? AppColors.danger.withValues(alpha: 0.1)
+                      : AppColors.primarySoft,
                   shape: BoxShape.circle,
                 ),
-                child: const Padding(
-                  padding: EdgeInsets.all(24),
-                  child: CircularProgressIndicator(
-                    strokeWidth: 3.5,
-                    color: AppColors.primary,
-                  ),
-                ),
+                child: failed
+                    ? const Icon(Icons.error_outline_rounded,
+                        color: AppColors.danger, size: 44)
+                    : const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 3.5,
+                          color: AppColors.primary,
+                        ),
+                      ),
               ),
               const SizedBox(height: 28),
-              const Text(
-                'Analyzing Floor Plan',
-                style: TextStyle(
+              Text(
+                failed ? 'Analysis Failed' : 'Analyzing Floor Plan',
+                style: const TextStyle(
                   fontSize: 19,
                   fontWeight: FontWeight.w800,
                   color: AppColors.navy,
@@ -94,29 +93,19 @@ class _AnalyzingScreenState extends State<AnalyzingScreen> {
               ),
               const SizedBox(height: 10),
               Text(
-                _steps[_step],
+                _error ??
+                    'Checking your floor plan against LDA building regulations. '
+                        'This can take up to a minute…',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: AppColors.textSecondary,
                   fontSize: 14,
                 ),
               ),
-              const SizedBox(height: 24),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(_steps.length, (i) {
-                  final active = i <= _step;
-                  return Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: active ? AppColors.primary : AppColors.divider,
-                      shape: BoxShape.circle,
-                    ),
-                  );
-                }),
-              ),
+              if (failed) ...[
+                const SizedBox(height: 24),
+                PrimaryButton(label: 'Retry', onPressed: _run),
+              ],
             ],
           ),
         ),

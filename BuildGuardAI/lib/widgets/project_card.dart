@@ -70,24 +70,13 @@ class ProjectCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: _stat(
-                    'Workers',
-                    project.numberOfWorkers?.toString() ?? '—',
-                  ),
+                  child: _stat('Passed', '${project.rulesPassed ?? '—'}'),
                 ),
                 Expanded(
-                  child: _stat(
-                    'Progress',
-                    project.percentComplete != null
-                        ? '${project.percentComplete!.round()}%'
-                        : '—',
-                  ),
+                  child: _stat('Failed', '${project.rulesFailed ?? '—'}'),
                 ),
                 Expanded(
-                  child: _stat(
-                    'Violations',
-                    project.violations.length.toString(),
-                  ),
+                  child: _stat('Unverified', '${project.rulesUnknown ?? '—'}'),
                 ),
               ],
             ),

@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/project.dart';
-import '../models/violation.dart';
 import '../models/risk_assessment.dart';
 import '../services/app_backend.dart';
 import '../services/firebase_backend.dart';
@@ -44,7 +43,7 @@ class AppState extends ChangeNotifier {
       projects.clear();
       _draftIds.clear();
       syncError = null;
-      if (next != null) {
+      if (next != null && backend != null) {
         _subscribe(next.uid);
       } else {
         reportsLoading = false;
@@ -106,23 +105,31 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Without Firebase (local mode) any email/password signs in, in memory only.
   AppBackend get _requiredBackend =>
       backend ??
-      (throw const AppFailure('Configure Firebase before signing in.'));
-  Future<void> login(String email, String password) =>
-      _requiredBackend.login(email, password);
-  Future<void> signUp(String fullName, String email, String password) =>
-      _requiredBackend.signUp(fullName, email, password);
+      (throw const AppFailure(
+          'Password reset needs Firebase. See FIREBASE_SETUP.md.'));
+  Future<void> login(String email, String password) async => backend == null
+      ? _sessionChanged(AuthSession(email, email, null))
+      : await backend!.login(email, password);
+  Future<void> signUp(String fullName, String email, String password) async =>
+      backend == null
+          ? _sessionChanged(AuthSession(email, email, fullName))
+          : await backend!.signUp(fullName, email, password);
   Future<void> resetPassword(String email) =>
       _requiredBackend.resetPassword(email);
   Future<void> logout() async {
-    await _requiredBackend.logout();
+    await backend?.logout();
     _sessionChanged(null);
   }
 
   Future<void> saveRiskReport(RiskAssessment report) async {
     if (backend == null) {
-      riskReports.insert(0, report);
+      // Same assessedAt = a retried report; replace it (Firestore overwrites by id).
+      riskReports
+        ..removeWhere((r) => r.assessedAt == report.assessedAt)
+        ..insert(0, report);
       notifyListeners();
       return;
     }
@@ -146,73 +153,18 @@ class AppState extends ChangeNotifier {
     super.dispose();
   }
 
-  Project createProject(String name) {
-    final project = Project(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      name: name,
-      createdAt: DateTime.now(),
-    );
-    projects.insert(0, project);
-    _draftIds.add(project.id);
-    notifyListeners();
-    return project;
-  }
-
-  void updateProjectData({
-    required String projectId,
-    required int workers,
-    required double percentComplete,
-    required String remainingTasks,
-  }) {
-    final project = projects.firstWhere((p) => p.id == projectId);
-    project.numberOfWorkers = workers;
-    project.percentComplete = percentComplete;
-    project.remainingTasks = remainingTasks;
-    notifyListeners();
-  }
-
-  /// Mocks the computer-vision + ML analysis pipeline described in the
-  /// report (structural detection, rule comparison, risk prediction).
-  Future<void> completeAnalysis(String projectId) async {
+  /// Adds an analyzed project and, with Firebase, saves it. A failed save keeps
+  /// it as a local draft; calling again with the same project retries the save.
+  Future<void> addProject(Project project) async {
     final uid = session?.uid;
     if (backend != null && uid == null) {
       throw const AppFailure('Sign in to save reports.');
     }
-    final project = projects.firstWhere((p) => p.id == projectId);
-    final workers = project.numberOfWorkers ?? 10;
-    final progress = project.percentComplete ?? 50;
-
-    project.violations = const [
-      Violation(
-        title: 'Improper Column Spacing',
-        description:
-            'Columns are placed too close; structural integrity at risk.',
-        severity: Severity.high,
-      ),
-      Violation(
-        title: 'Missing Support Structures',
-        description: 'Critical support beams absent in designated area.',
-        severity: Severity.high,
-      ),
-      Violation(
-        title: 'Structural Misalignment',
-        description: 'Supporting columns are misaligned with beams.',
-        severity: Severity.medium,
-      ),
-    ];
-
-    final riskScore = (100 - progress) / 10 + (workers < 10 ? 3 : 0);
-    project.riskLevel = riskScore > 8
-        ? RiskLevel.high
-        : riskScore > 4
-            ? RiskLevel.medium
-            : RiskLevel.low;
-    project.riskSummary = project.riskLevel == RiskLevel.high
-        ? 'High likelihood of schedule delay given current workforce and remaining scope.'
-        : project.riskLevel == RiskLevel.medium
-            ? 'Moderate risk — monitor workforce allocation over the next phase.'
-            : 'Low risk. Project is progressing within safe parameters.';
-
+    if (!projects.any((p) => p.id == project.id)) {
+      projects.insert(0, project);
+      _draftIds.add(project.id);
+      notifyListeners();
+    }
     if (backend != null) {
       await backend!
           .saveProject(uid!, project)
@@ -220,6 +172,5 @@ class AppState extends ChangeNotifier {
       _draftIds.remove(project.id);
       if (session?.uid != uid) throw const AppFailure('Your session changed.');
     }
-    notifyListeners();
   }
 }

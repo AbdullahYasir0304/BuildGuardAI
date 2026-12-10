@@ -40,8 +40,11 @@ class FirebaseBackend implements AppBackend {
       collection(uid, 'riskReports')
           .orderBy('createdAt', descending: true)
           .snapshots()
-          .map((s) =>
-              s.docs.map((d) => ReportCodec.riskFromMap(d.data())).toList());
+          // v1 reports came from the old labour/materials form; not shown.
+          .map((s) => s.docs
+              .where((d) => d.data()['schemaVersion'] == 2)
+              .map((d) => ReportCodec.riskFromMap(d.data()))
+              .toList());
   @override
   Stream<List<Project>> watchProjects(
           String uid) =>

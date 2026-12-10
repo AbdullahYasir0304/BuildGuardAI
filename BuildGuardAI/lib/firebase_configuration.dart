@@ -1,11 +1,15 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
-/// Android uses native resources generated from the local google-services.json.
+/// Android/iOS use the local google-services.json / GoogleService-Info.plist.
 /// Web uses an ignored --dart-define-from-file configuration file.
 class FirebaseConfiguration {
   static FirebaseOptions? get currentPlatform {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) return null;
+    if (!kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS)) {
+      return null;
+    }
     if (kIsWeb) {
       const apiKey = String.fromEnvironment('FIREBASE_API_KEY');
       const appId = String.fromEnvironment('FIREBASE_APP_ID');
@@ -26,6 +30,7 @@ class FirebaseConfiguration {
           authDomain: String.fromEnvironment('FIREBASE_AUTH_DOMAIN'),
           storageBucket: String.fromEnvironment('FIREBASE_STORAGE_BUCKET'));
     }
-    throw UnsupportedError('Firebase is configured for Android and web only.');
+    throw UnsupportedError(
+        'Firebase is configured for Android, iOS and web only.');
   }
 }

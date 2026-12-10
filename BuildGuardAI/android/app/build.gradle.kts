@@ -1,9 +1,12 @@
 plugins {
     id("com.android.application")
-    id("com.google.gms.google-services")
+    id("org.jetbrains.kotlin.android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// Firebase is optional: without google-services.json the app runs in local mode.
+if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
 
 android {
     namespace = "com.example.buildguard_ai"
